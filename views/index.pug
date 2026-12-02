@@ -18,6 +18,8 @@ block content
       form(action="/sync", method="POST", style="margin-left: auto;")
         button(type="submit", style="padding: 0.55rem 1rem; background: #198038; color: white; border: none; border-radius: 4px; cursor: pointer;") Sync Live data.mo.gov Data
 
+      small.hint(style="flex-basis: 100%; margin-top: -0.25rem; color: #555;") Note: Data is recorded on the 1st of each month, so digits 3-4 (DD) are always 01.
+
     if error
       div(style="background: #fff1f1; border-left: 4px solid #da1e28; padding: 1rem; margin-bottom: 1.5rem; color: #a2191f;")
         strong Error:
