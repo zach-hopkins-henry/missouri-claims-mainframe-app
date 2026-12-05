@@ -21,6 +21,15 @@ app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, 'public')));
 
+const GATEWAY_SECRET = process.env.GATEWAY_SECRET || 'demo-secret-2026';
+
+app.use((req, res, next) => {
+  if (req.header('x-gateway-secret') !== GATEWAY_SECRET) {
+    return res.status(403).send('403 Forbidden: Direct access blocked. Please access via apigee-style-gateway.');
+  }
+  next();
+});
+
 const rateLimit = require('express-rate-limit');
 const limiter = rateLimit({
   windowMs: 60 * 1000,
