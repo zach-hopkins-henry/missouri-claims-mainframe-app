@@ -53,7 +53,7 @@ block content
 
       try {
         const res = await fetch(`${GATEWAY_URL}/v1/claims/${encodeURIComponent(targetId)}`, {
-          headers: { "x-api-key": API_Key }
+          headers: { "x-api-key": API_KEY }
         });
         const envelope = await res.json();
 
@@ -88,7 +88,7 @@ block content
             return `
               <div style="background: #fafafa; padding: 0.75rem; border-radius: 6px; border: 1px solid #eee;">
                 <h3 style="margin-top: 0; font-size: 1rem; color: #161616;">${s.title}</h3>
-                <table style:"width: 100%; border-collapse: collapse; font-size: 0.9rem;">${rows}</table>
+                <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">${rows}</table>
               </div>
             `;
           }).join("");
@@ -110,7 +110,7 @@ block content
             Mode: <strong>${escapeHtml(report.mode)}</strong> | Records Returned: <strong>${report.records.length}</strong>${lastSync} | Gateway Trace: <code>${escapeHtml(traceId)}</code>${syncBadge}
           </div>
           <details style="margin-bottom: 1.5rem;">
-            <summary style="cursor: pointer; font-weight: 600; color: #0f62fe;"<View Raw COBOL Mainframe Report Output</summary>
+            <summary style="cursor: pointer; font-weight: 600; color: #0f62fe;">View Raw COBOL Mainframe Report Output</summary>
             <pre style="background: #111; color: #0f0; padding: 1rem; border-radius: 6px; overflow-x: auto; max-height: 400px; margin-top: 0.5rem;">${escapeHtml(report.rawText)}</pre>
           </details>
           ${cardsHtml}
