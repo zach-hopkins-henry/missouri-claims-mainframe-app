@@ -7,53 +7,125 @@ block content
 
     //- Search & Sync Controls
     div(style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; background: #f4f6f8; padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem;")
-      form(action="/", method="GET", style="display: flex; gap: 0.5rem; align-items: flex-end;")
+      form#claims-gateway-form(action="/", method="GET", style="display: flex; gap: 0.5rem; align-items: flex-end;")
         div
           label(for="recid", style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;") Search Record ID (MMDDYYYY)
           input#recid(type="text", name="recid", value=selectedRecId, placeholder="e.g. 08012011", maxLength="8", style="padding: 0.5rem; border: 1px solid #ccc; border-radius: 4px;")
         button(type="submit", style="padding: 0.55rem 1rem; background: #0f62fe; color: white; border: none; border-radius: 4px; cursor: pointer;") Lookup Month
 
-      a(href="/", style="padding: 0.55rem 1rem; background: #393939; color: white; text-decoration: none; border-radius: 4px;") View All Months
+      button#view-all-btn(type="button", style="padding: 0.55rem 1rem; background: #393939; color: white; border: none; border-radius: 4px; cursor: pointer;") View All Months
 
       form(action="/sync", method="POST", style="margin-left: auto;")
         button(type="submit", style="padding: 0.55rem 1rem; background: #198038; color: white; border: none; border-radius: 4px; cursor: pointer;") Sync Live data.mo.gov Data
 
       small.hint(style="flex-basis: 100%; margin-top: -0.25rem; color: #555;") Note: Data is recorded on the 1st of each month, so digits 3-4 (DD) are always 01.
 
-    if error
-      div(style="background: #fff1f1; border-left: 4px solid #da1e28; padding: 1rem; margin-bottom: 1.5rem; color: #a2191f;")
-        strong Error:
-        span #{error}
+    //- Dynamic Gateway Output Container (Empty on initial page load)
+    #gateway-claims-output
 
-    if report
-      div(style="margin-bottom: 1rem; font-size: 0.9rem; color: #444;")
-        span Mode:
-        strong #{report.mode}
-        span  | Records Returned:
-        strong #{report.records.length}
-        if report.lastSyncedAt
-          span  | Last VSAM Sync:
-          strong #{report.lastSyncedAt}
-        if report.syncedNow
-          span(style="margin-left: 0.5rem; background: #defbe6; color: #0e6027; padding: 0.2rem 0.5rem; border-radius: 4px;") Freshly Synced Today!
+  script.
+    const GATEWAY_URL = "https://apigee-style-gateway.onrender.com";
+    const API_KEY = "dev-key-123";
 
-      details(style="margin-bottom: 1.5rem;")
-        summary(style="cursor: pointer; font-weight: 600; color: #0f62fe;") View Raw COBOL Mainframe Report Output
-        pre(style="background: #111; color: #0f0; padding: 1rem; border-radius: 6px; overflow-x: auto; max-height: 400px; margin-top: 0.5rem;") #{report.rawText}
+    const form = document.getElementById("claims-gateway-form");
+    const input = document.getElementById("recid");
+    const viewAllBtn = document.getElementById("view-all-btn");
+    const output = document.getElementById("gateway-claims-output");
 
-      each rec in report.records
-        div(style="border: 1px solid #ddd; border-radius: 8px; padding: 1.25rem; margin-bottom: 1.5rem; background: white;")
-          h2(style="margin-top: 0; border-bottom: 2px solid #0f62fe; padding-bottom: 0.5rem;")
-            | Claim Date: #{rec.claimDate}
-            small(style="color: #666; font-weight: normal;") (Record ID: #{rec.recordId})
+    const SECTIONS = [
+      { key: "age", title: "By Age" },
+      { key: "ethnicity", title: "By Ethnicity" },
+      { key: "industry", title: "By Industry" },
+      { key: "race", title: "By Race" },
+      { key: "sex", title: "By Sex"}
+    ];
 
-          div(style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem;")
-            each sectionTitle, key in { age: 'By Age', ethnicity: 'By Ethnicity', industry: 'By Industry', race: 'By Race', sex: 'By Sex' }
-              if rec[key] && rec[key].length
-                div(style="background: #fafafa; padding: 0.75rem; border-radius: 6px; border: 1px solid #eee;")
-                  h3(style="margin-top: 0; font-size: 1rem; color: #161616;") #{sectionTitle}
-                  table(style="width: 100%; border-collapse: collapse; font-size: 0.9rem;")
-                    each item in rec[key]
-                      tr(style="border-bottom: 1px solid #eee;")
-                        td(style="padding: 0.3rem 0;") #{item.label}
-                        td(style="padding: 0,3rem 0; text-align: right; font-weight: 600;") #{item.count}
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    async function fetchClaimsViaGateway(recId) {
+      const targetId = (recId || "").trim() || "ALL";
+      output.innerHTML = `<div style="background: #f4f6f8; padding: 1rem; border-radius: 8px;">Routing mainframe query (${escapeHtml(targetId)}) through API Gateway...</div>`;
+
+      try {
+        const res = await fetch(`${GATEWAY_URL}/v1/claims/${encodeURIComponent(targetId)}`, {
+          headers: { "x-api-key": API_Key }
+        });
+        const envelope = await res.json();
+
+        if (!res.ok) {
+          const msg = envelope?.fault?.faultstring || envelope?.data?.error || `Gateway returned HTTP ${res.status}`;
+          output.innerHTML = `<div style="background: #fff1f1; border-left: 4px solid #da1e28; padding: 1rem; margin-bottom: 1.5rem; color: #a2191f;"><strong>Error: </strong><span>No mainframe records found for ${escapeHtml(targetId)}.</span></div>`;
+          return;
+        }
+
+        const report = envelope.data?.report;
+        const traceId = envelope.meta?.correlationId || "N/A";
+        if (!report || !report.records || !report.records.length) {
+          output.innerHTML = `<div style="background: #fff1f1; border-left: 4px solid #da1e28; padding: 1rem; margin-bottom: 1.5rem; color: #a2191f;"><strong>Error: </strong><span>No mainframe records found for ${escapeHtml(targetId)}.</span></div>`;
+          return;
+        }
+
+        const syncBadge = report.syncedNow
+          ? `<span style="margin-left: 0.5rem; background: #defbe6; color: #0e6027; padding: 0.2rem 0.5rem; border-radius: 4px;">Freshly Synced Today!</span>`
+          : "";
+        const lastSync = report.lastSyncedAt
+          ? ` | Last VSAM Sync: <strong>${escapeHtml(report.lastSyncedAt)}</strong>`
+          : "";
+
+        const cardsHtml = report.records.map(rec => {
+          const grids = SECTIONS.filter(s => Array.isArray(rec[s.key]) && rec[s.key].length).map(s => {
+            const rows = rec[s.key].map(item => `
+              <tr style="border-bottom: 1px solid #eee;">
+                <td style="padding: 0.3rem 0;">${escapeHtml(item.label)}</td>
+                <td style="padding: 0.3rem 0; text-align: right; font-weight: 600;">${escapeHtml(item.count)}</td>
+              </tr>
+            `).join("");
+            return `
+              <div style="background: #fafafa; padding: 0.75rem; border-radius: 6px; border: 1px solid #eee;">
+                <h3 style="margin-top: 0; font-size: 1rem; color: #161616;">${s.title}</h3>
+                <table style:"width: 100%; border-collapse: collapse; font-size: 0.9rem;">${rows}</table>
+              </div>
+            `;
+          }).join("");
+
+          return `
+            <div style="border: 1px solid #ddd; border-radius: 8px; padding: 1.25rem; margin-bottom: 1.5rem; background: white;">
+              <h2 style="margin-top: 0; border-bottom: 2px solid #0f62fe; padding-bottom: 0.5rem;">
+                Claim Date: ${escapeHtml(rec.claimDate)} <small style="color: #666; font-weight: normal;">(Record ID: ${escapeHtml(rec.recordId)})</small>
+              </h2>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem;">
+                ${grids}
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        output.innerHTML = `
+          <div style="margin-bottom: 1rem; font-size: 0.9rem; color: #444;">
+            Mode: <strong>${escapeHtml(report.mode)}</strong> | Records Returned: <strong>${report.records.length}</strong>${lastSync} | Gateway Trace: <code>${escapeHtml(traceId)}</code>${syncBadge}
+          </div>
+          <details style="margin-bottom: 1.5rem;">
+            <summary style="cursor: pointer; font-weight: 600; color: #0f62fe;"<View Raw COBOL Mainframe Report Output</summary>
+            <pre style="background: #111; color: #0f0; padding: 1rem; border-radius: 6px; overflow-x: auto; max-height: 400px; margin-top: 0.5rem;">${escapeHtml(report.rawText)}</pre>
+          </details>
+          ${cardsHtml}
+        `;
+      } catch (err) {
+        output.innerHTML = `<div style="background: #fff1f1; border-left: 4px solid #da1e28; padding: 1rem; color: #a2191f;"><strong>Error: </strong><span>Unable to reach API Gateway.</span></div>`;
+      }
+    }
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      fetchClaimsViaGateway(input.value);
+    });
+
+    viewAllBtn.addEventListener("click", () => {
+      input.value = "";
+      fetchClaimsViaGateway("ALL");
+    });

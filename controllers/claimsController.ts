@@ -10,7 +10,17 @@ const claimsService = new ClaimsService(
 );
 
 export async function renderClaimsPage(req: Request, res: Response): Promise<void> {
-    const recId = typeof req.query.recid === "string" ? req.query.recid : "ALL";
+    const recId = typeof req.query.recid === "string" && req.query.recid.trim() ? req.query.recid.trim() : "";
+    if (!recId) {
+        res.render("index", {
+            title: "Missouri Unemployment Claims - IBM Z Mainframe",
+            report: null,
+            selectedRecId: "",
+            error: null,
+        });
+        return;
+    }
+
     try {
         const report = await claimsService.getClaimsReport(recId);
         res.render("index", {
@@ -19,7 +29,7 @@ export async function renderClaimsPage(req: Request, res: Response): Promise<voi
             selectedRecId: recId === "ALL" ? "" : recId,
             error: null,
         });
-    }   catch (err) {
+    } catch (err) {
         const message = err instanceof Error ? err.message : "Unknown mainframe error";
         res.render("index", {
             title: "Missouri Unemployment Claims - IBM Z Mainframe",
@@ -27,6 +37,17 @@ export async function renderClaimsPage(req: Request, res: Response): Promise<voi
             selectedRecId: recId === "ALL" ? "" : recId,
             error: message,
         });
+    }
+}
+
+export async function getClaimsJson(req: Request, res: Response): Promise<void> {
+    const recId = typeof req.query.recid === "string" && req.query.recid.trim() ? req.query.recid.trim() : "ALL";
+    try {
+        const report = await claimsService.getClaimsReport(recId);
+        res.json({ report });
+    } catch (err) {
+        const message = err instanceof Error ? err.message : "Unknown mainframe error";
+        res.status(500).json({ error: message });
     }
 }
 
